@@ -170,42 +170,32 @@ CREATE PROCEDURE sp_check_transaction_duration (
 BEGIN
     DECLARE v_duration INT;
     DECLARE v_days_elapsed INT;
+    DECLARE v_pass VARCHAR(10) DEFAULT 'Pass';
+    DECLARE v_fail VARCHAR(10) DEFAULT 'Fail';
+    DECLARE v_status VARCHAR(10) DEFAULT v_fail;
 
     -- Lấy thời hạn (số ngày) từ bảng transaction_limit của khách hàng
     SELECT tl.duration
     INTO v_duration
     FROM customers c
     INNER JOIN transaction_limit tl ON c.limit_id = tl.id
-    WHERE c.cif = p_cif
-    LIMIT 1;
+    WHERE c.cif = p_cif;
 
-    -- Kiểm tra nếu không tìm thấy CIF
-    IF v_duration IS NULL THEN
-        SELECT 
-            p_cif AS cif,
-            p_order_date AS order_date,
-            NULL AS limit_duration_days,
-            'FAIL - Không tìm thấy khách hàng hoặc hạn mức' AS status;
-    ELSE
-        -- Tính số ngày từ ngày đặt lệnh đến hiện tại
+    -- Tính số ngày đã qua và đánh giá trạng thái
+    IF v_duration IS NOT NULL THEN
         SET v_days_elapsed = DATEDIFF(CURDATE(), DATE(p_order_date));
-
         IF v_duration >= v_days_elapsed THEN
-            SELECT 
-                p_cif AS cif,
-                p_order_date AS order_date,
-                v_duration AS limit_duration_days,
-                v_days_elapsed AS days_elapsed,
-                'Pass' AS status;
-        ELSE
-            SELECT 
-                p_cif AS cif,
-                p_order_date AS order_date,
-                v_duration AS limit_duration_days,
-                v_days_elapsed AS days_elapsed,
-                'Fail' AS status;
+            SET v_status = v_pass;
         END IF;
     END IF;
+
+    -- Trả về kết quả duy nhất ở cuối
+    SELECT 
+        p_cif AS cif,
+        p_order_date AS order_date,
+        v_duration AS limit_duration_days,
+        v_days_elapsed AS days_elapsed,
+        v_status AS status;
 END $$
 
 DELIMITER ;
@@ -225,41 +215,29 @@ CREATE PROCEDURE sp_check_transaction_limit (
 BEGIN
     DECLARE v_total_transaction DECIMAL(18,2);
     DECLARE v_limit_value DECIMAL(18,2);
+    DECLARE v_pass VARCHAR(10) DEFAULT 'Pass';
+    DECLARE v_fail VARCHAR(10) DEFAULT 'Fail';
+    DECLARE v_status VARCHAR(10) DEFAULT v_fail;
 
-    -- Bước 1: Lấy tổng giao dịch hiện tại và hạn mức giao dịch (Giá trị) của khách hàng
+    -- Lấy tổng giao dịch hiện tại và hạn mức giao dịch (Giá trị) của khách hàng
     SELECT c.total_transaction, tl.value
     INTO v_total_transaction, v_limit_value
     FROM customers c
     INNER JOIN transaction_limit tl ON c.limit_id = tl.id
-    WHERE c.cif = p_cif
-    LIMIT 1;
+    WHERE c.cif = p_cif;
 
-    -- Bước 2: Kiểm tra trường hợp không tìm thấy khách hàng hoặc hạn mức
-    IF v_limit_value IS NULL THEN
-        SELECT
-            p_cif AS cif,
-            p_transaction_value AS transaction_value,
-            NULL AS total_transaction,
-            NULL AS limit_value,
-            'Fail' AS status,
-            'Không tìm thấy khách hàng hoặc hạn mức' AS message;
-    -- Bước 3: So sánh (Tổng giao dịch + Giá trị giao dịch) <= Hạn mức => Pass
-    ELSEIF (v_total_transaction + p_transaction_value) <= v_limit_value THEN
-        SELECT
-            p_cif AS cif,
-            p_transaction_value AS transaction_value,
-            v_total_transaction AS total_transaction,
-            v_limit_value AS limit_value,
-            'Pass' AS status;
-    -- Bước 4: Ngược lại (> Hạn mức) => Fail
-    ELSE
-        SELECT
-            p_cif AS cif,
-            p_transaction_value AS transaction_value,
-            v_total_transaction AS total_transaction,
-            v_limit_value AS limit_value,
-            'Fail' AS status;
+    -- So sánh (Tổng giao dịch + Giá trị giao dịch) <= Hạn mức => Pass
+    IF v_limit_value IS NOT NULL AND (v_total_transaction + p_transaction_value) <= v_limit_value THEN
+        SET v_status = v_pass;
     END IF;
+
+    -- Trả về kết quả duy nhất ở cuối
+    SELECT
+        p_cif AS cif,
+        p_transaction_value AS transaction_value,
+        v_total_transaction AS total_transaction,
+        v_limit_value AS limit_value,
+        v_status AS status;
 END $$
 
 -- ==========================================
@@ -281,15 +259,14 @@ BEGIN
     DECLARE v_duration_status VARCHAR(10);
     DECLARE v_limit_status VARCHAR(10);
 
-    -- Bước 1: Lấy thời hạn (số ngày), tổng giao dịch và hạn mức giao dịch của khách hàng
+    -- Lấy thời hạn (số ngày), tổng giao dịch và hạn mức giao dịch của khách hàng
     SELECT tl.duration, c.total_transaction, tl.value
     INTO v_duration, v_total_transaction, v_limit_value
     FROM customers c
     INNER JOIN transaction_limit tl ON c.limit_id = tl.id
-    WHERE c.cif = p_cif
-    LIMIT 1;
+    WHERE c.cif = p_cif;
 
-    -- Bước 2: Kiểm tra nếu không tìm thấy khách hàng hoặc hạn mức
+    -- Kiểm tra nếu không tìm thấy khách hàng hoặc hạn mức
     IF v_duration IS NULL OR v_limit_value IS NULL THEN
         SELECT
             p_cif AS cif,
@@ -298,14 +275,14 @@ BEGIN
             'No' AS create_order,
             'Không tìm thấy khách hàng hoặc hạn mức' AS message;
     ELSE
-        -- Bước 3: Tính số ngày từ ngày đặt lệnh đến hiện tại
+        -- Tính số ngày từ ngày đặt lệnh đến hiện tại
         SET v_days_elapsed = DATEDIFF(CURDATE(), DATE(p_order_date));
 
-        -- Bước 4: Đánh giá riêng từng điều kiện (Thời hạn và HMGD)
+        -- Đánh giá riêng từng điều kiện (Thời hạn và HMGD)
         SET v_duration_status = IF(v_duration >= v_days_elapsed, 'Pass', 'Fail');
         SET v_limit_status = IF((v_total_transaction + p_transaction_value) <= v_limit_value, 'Pass', 'Fail');
 
-        -- Bước 5: Tổng hợp kết quả (TH1: Pass & Pass => Yes; TH2: Có ít nhất 1 Fail => No)
+        -- Tổng hợp kết quả (TH1: Pass & Pass => Yes; TH2: Có ít nhất 1 Fail => No)
         SELECT
             p_cif AS cif,
             v_duration_status AS duration_status,
@@ -315,3 +292,20 @@ BEGIN
 END $$
 
 DELIMITER ;
+
+-- ==========================================
+-- TEST CALL STORED PROCEDURES
+-- ==========================================
+
+-- 1. Check Thời hạn Giao dịch
+CALL sp_check_transaction_duration('CIF100001', '2026-12-14 09:00:00'); -- Pass
+CALL sp_check_transaction_duration('CIF100001', '2026-01-01 09:00:00'); -- Fail
+
+-- 2. Check Hạn mức Giao dịch (HMGD)
+CALL sp_check_transaction_limit('CIF100001', 10000000.00); -- Pass (15M + 10M <= 50M)
+CALL sp_check_transaction_limit('CIF100001', 40000000.00); -- Fail (15M + 40M > 50M)
+
+-- 3. Check tổng hợp Thời hạn & HMGD
+CALL sp_check_order_eligibility('CIF100001', '2026-12-14 09:00:00', 10000000.00); -- Pass, Pass => Yes
+CALL sp_check_order_eligibility('CIF100001', '2026-01-01 09:00:00', 10000000.00); -- Fail, Pass => No
+CALL sp_check_order_eligibility('CIF100001', '2026-12-14 09:00:00', 40000000.00); -- Pass, Fail => No
