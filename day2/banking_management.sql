@@ -1,0 +1,211 @@
+
+-- ==========================================
+-- DATABASE: BANKING MANAGEMENT
+-- ==========================================
+
+CREATE DATABASE IF NOT EXISTS banking_management;
+
+USE banking_management;
+
+
+-- ==========================================
+-- TABLE 1: TRANSACTION_LIMIT
+-- Danh mục hạn mức giao dịch
+-- ==========================================
+
+CREATE TABLE transaction_limit (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT 'ID danh mục hạn mức',
+    value DECIMAL(18,2) NOT NULL COMMENT 'Giá trị hạn mức giao dịch',
+    duration INT NOT NULL COMMENT 'Thời hạn áp dụng (số ngày)',
+
+    CONSTRAINT chk_limit_value CHECK (value > 0),
+    CONSTRAINT chk_limit_duration CHECK (duration > 0)
+);
+
+
+-- ==========================================
+-- TABLE 2: CUSTOMERS
+-- Thông tin khách hàng
+-- ==========================================
+
+CREATE TABLE customers (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT 'ID khách hàng',
+    customer_code VARCHAR(50) NOT NULL COMMENT 'Mã khách hàng',
+    cif VARCHAR(50) NOT NULL COMMENT 'Mã định danh khách hàng',
+    total_transaction DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT 'Tổng giá trị giao dịch',
+    limit_id BIGINT NOT NULL COMMENT 'ID danh mục hạn mức',
+
+    CONSTRAINT uk_customers_cif UNIQUE (cif),
+
+    CONSTRAINT chk_total_transaction
+        CHECK (total_transaction >= 0),
+
+    CONSTRAINT fk_customers_limit
+        FOREIGN KEY (limit_id)
+        REFERENCES transaction_limit(id)
+);
+
+
+-- ==========================================
+-- TABLE 3: ORDERS
+-- Thông tin lệnh giao dịch
+-- ==========================================
+
+CREATE TABLE orders (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT 'ID lệnh giao dịch',
+    order_code VARCHAR(50) NOT NULL COMMENT 'Mã lệnh',
+    cif VARCHAR(50) NOT NULL COMMENT 'CIF khách hàng',
+    transaction_value DECIMAL(18,2) NOT NULL COMMENT 'Giá trị giao dịch',
+    order_date DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Ngày giờ đặt lệnh',
+
+    CONSTRAINT uk_orders_code UNIQUE (order_code),
+
+    CONSTRAINT chk_transaction_value
+        CHECK (transaction_value > 0),
+
+    CONSTRAINT fk_orders_customer
+        FOREIGN KEY (cif)
+        REFERENCES customers(cif)
+);
+
+
+-- ==========================================
+-- INDEX
+-- Hỗ trợ truy vấn lịch sử giao dịch
+-- ==========================================
+
+CREATE INDEX idx_orders_cif_order_date
+ON orders(cif, order_date);
+
+USE banking_management;
+
+-- ==========================================
+-- 1. INSERT DATA: TRANSACTION_LIMIT (20 rows)
+-- ==========================================
+INSERT INTO transaction_limit (value, duration) VALUES
+(10000000.00, 1),
+(20000000.00, 1),
+(50000000.00, 1),
+(100000000.00, 1),
+(200000000.00, 1),
+(50000000.00, 7),
+(100000000.00, 7),
+(300000000.00, 7),
+(500000000.00, 7),
+(1000000000.00, 7),
+(200000000.00, 30),
+(500000000.00, 30),
+(1000000000.00, 30),
+(2000000000.00, 30),
+(5000000000.00, 30),
+(3000000000.00, 90),
+(5000000000.00, 90),
+(10000000000.00, 180),
+(20000000000.00, 365),
+(50000000000.00, 365);
+
+-- ==========================================
+-- 2. INSERT DATA: CUSTOMERS (20 rows)
+-- ==========================================
+INSERT INTO customers (customer_code, cif, total_transaction, limit_id) VALUES
+('CUST001', 'CIF100001', 15000000.00, 3),
+('CUST002', 'CIF100002', 45000000.00, 4),
+('CUST003', 'CIF100003', 0.00, 1),
+('CUST004', 'CIF100004', 120000000.00, 5),
+('CUST005', 'CIF100005', 8500000.00, 2),
+('CUST006', 'CIF100006', 250000000.00, 8),
+('CUST007', 'CIF100007', 60000000.00, 6),
+('CUST008', 'CIF100008', 420000000.00, 9),
+('CUST009', 'CIF100009', 150000000.00, 7),
+('CUST010', 'CIF100010', 890000000.00, 10),
+('CUST011', 'CIF100011', 35000000.00, 11),
+('CUST012', 'CIF100012', 310000000.00, 12),
+('CUST013', 'CIF100013', 750000000.00, 13),
+('CUST014', 'CIF100014', 1200000000.00, 14),
+('CUST015', 'CIF100015', 2800000000.00, 15),
+('CUST016', 'CIF100016', 950000000.00, 16),
+('CUST017', 'CIF100017', 3200000000.00, 17),
+('CUST018', 'CIF100018', 4500000000.00, 18),
+('CUST019', 'CIF100019', 11000000000.00, 19),
+('CUST020', 'CIF100020', 25000000000.00, 20);
+
+-- ==========================================
+-- 3. INSERT DATA: ORDERS (20 rows)
+-- ==========================================
+INSERT INTO orders (order_code, cif, transaction_value, order_date) VALUES
+('ORD20260001', 'CIF100001', 5000000.00, '2026-12-01 08:30:00'),
+('ORD20260002', 'CIF100001', 10000000.00, '2026-12-02 09:15:00'),
+('ORD20260003', 'CIF100002', 20000000.00, '2026-12-02 10:45:00'),
+('ORD20260004', 'CIF100002', 25000000.00, '2026-12-03 14:20:00'),
+('ORD20260005', 'CIF100004', 50000000.00, '2026-12-04 11:05:00'),
+('ORD20260006', 'CIF100004', 70000000.00, '2026-12-05 16:40:00'),
+('ORD20260007', 'CIF100005', 8500000.00, '2026-12-05 17:10:00'),
+('ORD20260008', 'CIF100006', 100000000.00, '2026-12-06 08:00:00'),
+('ORD20260009', 'CIF100006', 150000000.00, '2026-12-07 13:25:00'),
+('ORD20260010', 'CIF100007', 60000000.00, '2026-12-08 09:50:00'),
+('ORD20260011', 'CIF100008', 220000000.00, '2026-12-08 15:30:00'),
+('ORD20260012', 'CIF100009', 150000000.00, '2026-12-09 10:12:00'),
+('ORD20260013', 'CIF100010', 400000000.00, '2026-12-10 11:45:00'),
+('ORD20260014', 'CIF100011', 35000000.00, '2026-12-10 14:00:00'),
+('ORD20260015', 'CIF100012', 310000000.00, '2026-12-11 08:55:00'),
+('ORD20260016', 'CIF100013', 750000000.00, '2026-12-11 16:20:00'),
+('ORD20260017', 'CIF100014', 1200000000.00, '2026-12-12 09:30:00'),
+('ORD20260018', 'CIF100015', 1500000000.00, '2026-12-12 14:15:00'),
+('ORD20260019', 'CIF100018', 2500000000.00, '2026-12-13 10:05:00'),
+('ORD20260020', 'CIF100020', 5000000000.00, '2026-12-14 09:00:00');
+
+
+-- ==========================================
+-- STORED PROCEDURE: CHECK THỜI HẠN GIAO DỊCH
+-- ==========================================
+
+DELIMITER $$
+
+DROP PROCEDURE IF EXISTS sp_check_transaction_duration $$
+
+CREATE PROCEDURE sp_check_transaction_duration (
+    IN p_cif VARCHAR(50),
+    IN p_order_date DATETIME
+)
+BEGIN
+    DECLARE v_duration INT;
+    DECLARE v_days_elapsed INT;
+
+    -- Lấy thời hạn (số ngày) từ bảng transaction_limit của khách hàng
+    SELECT tl.duration
+    INTO v_duration
+    FROM customers c
+    INNER JOIN transaction_limit tl ON c.limit_id = tl.id
+    WHERE c.cif = p_cif
+    LIMIT 1;
+
+    -- Kiểm tra nếu không tìm thấy CIF
+    IF v_duration IS NULL THEN
+        SELECT 
+            p_cif AS cif,
+            p_order_date AS order_date,
+            NULL AS limit_duration_days,
+            'FAIL - Không tìm thấy khách hàng hoặc hạn mức' AS status;
+    ELSE
+        -- Tính số ngày từ ngày đặt lệnh đến hiện tại
+        SET v_days_elapsed = DATEDIFF(CURDATE(), DATE(p_order_date));
+
+        IF v_duration >= v_days_elapsed THEN
+            SELECT 
+                p_cif AS cif,
+                p_order_date AS order_date,
+                v_duration AS limit_duration_days,
+                v_days_elapsed AS days_elapsed,
+                'Pass' AS status;
+        ELSE
+            SELECT 
+                p_cif AS cif,
+                p_order_date AS order_date,
+                v_duration AS limit_duration_days,
+                v_days_elapsed AS days_elapsed,
+                'Fail' AS status;
+        END IF;
+    END IF;
+END $$
+
+DELIMITER ;
