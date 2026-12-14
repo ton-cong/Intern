@@ -209,3 +209,100 @@ BEGIN
 END $$
 
 DELIMITER ;
+
+-- ==========================================
+-- STORED PROCEDURE: CHECK HẠN MỨC GIAO DỊCH (HMGD)
+-- ==========================================
+
+DELIMITER $$
+
+DROP PROCEDURE IF EXISTS sp_check_transaction_limit $$
+
+CREATE PROCEDURE sp_check_transaction_limit (
+    IN p_cif VARCHAR(50),
+    IN p_transaction_value DECIMAL(18,2)
+)
+BEGIN
+    DECLARE v_total_transaction DECIMAL(18,2);
+    DECLARE v_limit_value DECIMAL(18,2);
+
+    SELECT c.total_transaction, tl.value
+    INTO v_total_transaction, v_limit_value
+    FROM customers c
+    INNER JOIN transaction_limit tl ON c.limit_id = tl.id
+    WHERE c.cif = p_cif
+    LIMIT 1;
+
+    IF v_limit_value IS NULL THEN
+        SELECT
+            p_cif AS cif,
+            p_transaction_value AS transaction_value,
+            NULL AS total_transaction,
+            NULL AS limit_value,
+            'Fail' AS status,
+            'Không tìm thấy khách hàng hoặc hạn mức' AS message;
+    ELSEIF (v_total_transaction + p_transaction_value) <= v_limit_value THEN
+        SELECT
+            p_cif AS cif,
+            p_transaction_value AS transaction_value,
+            v_total_transaction AS total_transaction,
+            v_limit_value AS limit_value,
+            'Pass' AS status;
+    ELSE
+        SELECT
+            p_cif AS cif,
+            p_transaction_value AS transaction_value,
+            v_total_transaction AS total_transaction,
+            v_limit_value AS limit_value,
+            'Fail' AS status;
+    END IF;
+END $$
+
+-- ==========================================
+-- STORED PROCEDURE: CHECK THỜI HẠN VÀ HMGD (TỔNG HỢP)
+-- ==========================================
+
+DROP PROCEDURE IF EXISTS sp_check_order_eligibility $$
+
+CREATE PROCEDURE sp_check_order_eligibility (
+    IN p_cif VARCHAR(50),
+    IN p_order_date DATETIME,
+    IN p_transaction_value DECIMAL(18,2)
+)
+BEGIN
+    DECLARE v_duration INT;
+    DECLARE v_days_elapsed INT;
+    DECLARE v_total_transaction DECIMAL(18,2);
+    DECLARE v_limit_value DECIMAL(18,2);
+    DECLARE v_duration_status VARCHAR(10);
+    DECLARE v_limit_status VARCHAR(10);
+
+    SELECT tl.duration, c.total_transaction, tl.value
+    INTO v_duration, v_total_transaction, v_limit_value
+    FROM customers c
+    INNER JOIN transaction_limit tl ON c.limit_id = tl.id
+    WHERE c.cif = p_cif
+    LIMIT 1;
+
+    IF v_duration IS NULL OR v_limit_value IS NULL THEN
+        SELECT
+            p_cif AS cif,
+            'Fail' AS duration_status,
+            'Fail' AS limit_status,
+            'No' AS create_order,
+            'Không tìm thấy khách hàng hoặc hạn mức' AS message;
+    ELSE
+        SET v_days_elapsed = DATEDIFF(CURDATE(), DATE(p_order_date));
+
+        SET v_duration_status = IF(v_duration >= v_days_elapsed, 'Pass', 'Fail');
+        SET v_limit_status = IF((v_total_transaction + p_transaction_value) <= v_limit_value, 'Pass', 'Fail');
+
+        SELECT
+            p_cif AS cif,
+            v_duration_status AS duration_status,
+            v_limit_status AS limit_status,
+            IF(v_duration_status = 'Pass' AND v_limit_status = 'Pass', 'Yes', 'No') AS create_order;
+    END IF;
+END $$
+
+DELIMITER ;
